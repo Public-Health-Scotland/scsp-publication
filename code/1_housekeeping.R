@@ -14,7 +14,7 @@
 
 #### Packages
 if(is.na(utils::packageDate("pacman"))) install.packages("pacman")
-pacman::p_load(lubridate, openxlsx)
+pacman::p_load(lubridate, openxlsx, stringr)
 
 ### Variables
 extract_dl_date <- "20261016"
@@ -23,21 +23,22 @@ yr_end <- 2026
 
 data_month <- "October_2026"
 
-first_report_fin_yr <- "2016/17" # for 2022/23 and 2023/24 all historic years will be reported
+first_report_fin_yr <- "2016/17" # for 2022/23, 2023/24, 2024/25 & 2025/26 all historic years will be reported
 # From 2026/27, this variable can be deleted and updated within script to fin_year_5[1]
 # Table header for 3.2 and title for Figure 3.2 have hard coded year 2020/21, this should be updated to fin_year_5[1] next year
 
 ## Start financial year when 5.5 year-look back is applies across all ages (25-64)
 # Only update if this is changes by the Cervical Screening Programme Board 
 all_scr5_5_start <- 2025 # 2025/26
+## Only update if this is changes by the Cervical Screening Programme Board 
 
 
 ## Automated variable
 fy_start_date_5_5 <- paste0("01-10-", yr_end-6)
 fy_start_date_3_5 <- paste0("01-10-", yr_end-4)
 fy_start_date <- paste0("01-04-", yr_start)
-###CHANGED below from 4 TO 9
-fy_start_date_5 <- dmy(paste0("01-04-", yr_start - 9))
+fy_start_date_5 <- dmy(paste0("01-04-", yr_start - 4))
+fy_start_date_first <- paste0("01-04-", substr(first_report_fin_yr, 1, 4))
 fy_end_date <- paste0("31-03-", yr_end)
 fy_end_date_plus_6m <- paste0("30-09-", yr_end)
 fin_yr <- paste0(yr_start, "/", substr(yr_end, 3, 4))
@@ -45,6 +46,8 @@ year_label <- paste0(substr(yr_start, 3, 4), substr(yr_end, 3, 4))
 fy_folder <- paste0(yr_start, yr_end)
 hist_folder <- paste0(yr_start-1, yr_end-1)
 
+yrs <- substr(first_report_fin_yr, 1, 4):yr_start
+report_yrs <- paste0(yrs, "/", sprintf("%02d", (yrs + 1) %% 100))
 
 scr_period_1yr <- paste("Reporting period: 1st April", yr_start, "- 31st March", yr_end)
 
@@ -62,22 +65,10 @@ scr_period_5yr <- ifelse(yr_end>all_scr5_5_start,
 #                paste0(yr_end-2, "/", as.double(substr(yr_end, 3, 4))-1),
 #                fin_yr)
 
-## We still want data from 2016/17 
-fin_year_5 <- paste0(
-  2016:yr_start,
-  "/",
-  substr((2017:yr_end), 3, 4)
-)
-
-
 ### Import dataset files
 ## Set paths
 fy_folder_path <- paste0("/PHI_conf/CancerGroup1/Topics/CervicalScreening/AnnualReports/",
                          fy_folder, "/Publication/")
-# fy_folder_path <- ifelse(yr_start < 2022,
-#                          paste0("/PHI_conf/CancerGroup1/Topics/CervicalScreening/AnnualReports/",
-#                                 "20162017_20212022", "/Publication/"),
-#                          fy_folder_path)
 
 hist_folder_path <- paste0("/PHI_conf/CancerGroup1/Topics/CervicalScreening/AnnualReports/",
                            hist_folder, "/Publication/historic/")
@@ -96,11 +87,11 @@ atos_file_path <- paste0("/PHI_conf/CancerGroup1/Topics/CervicalScreening/Data/P
 #                       "20240415-Cervical-KPIs-Development/Output/")
 
 save_to_kpi1_xlsx <- paste0(fy_folder_path,
-                            "Checks/test/KPI_1_Coverage_Uptake_", year_label, "test.xlsx")
+                            "Checks/KPI_1_Coverage_Uptake_", year_label, "test.xlsx")
 save_to_kpi2_xlsx <- paste0(fy_folder_path,
-                            "Checks/test/KPI_2_Laboratory_Service_", year_label, "test.xlsx")
+                            "Checks/KPI_2_Laboratory_Service_", year_label, "test.xlsx")
 save_to_kpi3_xlsx <- paste0(fy_folder_path,
-                            "Checks/test/KPI_3_Screening_Process_", year_label, "test.xlsx")
+                            "Checks/KPI_3_Screening_Process_", year_label, "test.xlsx")
 
 
 ### HB factor levels
