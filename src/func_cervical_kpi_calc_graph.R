@@ -226,13 +226,13 @@ no_data_reporting_ref <- function(df) {
 ## threshold: uptake threshold, i.e. 80 for 80% threshold line across graph
 ## scot_only: set to TRUE if only showing Scotland level data
 
-cervical_column_graph <- function(df, data_col, colours, 
+cervical_column_graph <- function(df, x_axis, y_axis, x_axis_text, y_axis_text,
+                                  group, legend_text, colours, 
                                   threshold = FALSE, pct = TRUE, scot_only = FALSE) {
   
-  cat1 <- colnames(df[1])
-  cat2 <- colnames(df[2])
 
-  if (grepl("SIMD", cat1) | grepl("Age", cat1)) {
+
+  if (grepl("SIMD", x_axis_text) | grepl("Age", x_axis_text)) {
     xaxis_angle <- 0
     xvjust <- 1
     xhjust <- 0.5
@@ -240,34 +240,36 @@ cervical_column_graph <- function(df, data_col, colours,
     xaxis_angle <- 45
     xvjust <- 1
     xhjust <- 1
-    cat1_levels <- unique(stringr::str_replace(levels(df[[1]]), " and ", " & "))
     df <- df %>% 
-      mutate(!!sym(cat1) := factor(stringr::str_replace(!!sym(cat1), " and ", " & "),levels=cat1_levels))
+      mutate(
+        {{ x_axis }} := forcats::fct_relabel({{ x_axis }},
+                                             ~ str_replace(.x, " and ", " & "))
+        )
   }
     
   if (scot_only == TRUE) {
     
     plot <- df %>% 
-      ggplot(aes(x = !!sym(cat2), 
-                 y = !!sym(data_col))) +
+      ggplot(aes(x = {{ x_axis }}, 
+                 y = {{ y_axis }})) +
       geom_col(width = 0.75, 
                fill = colours) +
-      scale_x_discrete(name = {{ cat2 }},
+      scale_x_discrete(name = x_axis_text,
                        labels = function(x) stringr::str_wrap(x, width = 15)) 
     
   } else {
     
     plot <- df %>% 
-      ggplot(aes(x = !!sym(cat1), 
-                 y = !!sym(data_col))) +
-      geom_col(aes(fill = !!sym(cat2)),
+      ggplot(aes(x = {{ x_axis }}, 
+                 y = {{ y_axis }})) +
+      geom_col(aes(fill = {{ group }}),
                position = position_dodge()#,
                #width = 0.75
                ) +
-      scale_x_discrete(name = {{ cat1 }},
+      scale_x_discrete(name = x_axis_text,
                        labels = function(x) stringr::str_wrap(x, width = 15)
                        )  +
-      scale_fill_manual(name = {{cat2}},
+      scale_fill_manual(name = legend_text,
                         values = colours,
                         guide = guide_legend(order = 2)
       )
@@ -279,7 +281,7 @@ cervical_column_graph <- function(df, data_col, colours,
   
   if (pct == TRUE) {
     plot <- plot +
-      scale_y_continuous(name = stringr::str_wrap({{ data_col }}, width = 15),
+      scale_y_continuous(name = stringr::str_wrap(y_axis_text, width = 15),
                          limits = c(0, 105), n.breaks = 6,
                          expand = c(0, 0))
 
@@ -287,10 +289,10 @@ cervical_column_graph <- function(df, data_col, colours,
   
   if (pct == FALSE) {
     
-    max_value <- ceiling(max(df[[data_col]]))
+    max_value <- ceiling(max(pull(df, {{ y_axis }})))
     
     plot <- plot +
-      scale_y_continuous(name = stringr::str_wrap({{ data_col }}, width = 15),
+      scale_y_continuous(name = stringr::str_wrap(y_axis_text, width = 15),
                          limits = c(0, max_value+1), n.breaks = 6,
                          expand = c(0, 0)
                          ) 
@@ -300,6 +302,7 @@ cervical_column_graph <- function(df, data_col, colours,
   
   plot
 }
+
 
 
 add_phs_plot_theme <- function(plot, xaxis_angle = 0, xvjust = 1, xhjust = 0.5){
@@ -335,7 +338,7 @@ create_palette <- function(colour) {
   
   num_required <- length(unique(colour))
   
-  if (num_required<=8) {
+  if (num_required<=7) {
     options <- c("#12436D", "#28A197", "#801650", #"#F46A25", 
                  "#3F085C", "#3E8ECC", "#3D3D3D", "#A285D1")
     
@@ -361,22 +364,25 @@ create_palette <- function(colour) {
 ## threshold: numeric - i.e. 80 for 80% threshold line across graph
 ## annotate: logical - add annotation line in 2020/21
 ## points: logical - add points to plot
-cervical_line_graph <- function(df, data_col, colours, threshold=FALSE, 
-                                annotate=TRUE, points=TRUE){
+cervical_line_graph <- function(df, x_axis, y_axis, x_axis_text, y_axis_text,
+                                group, colours, threshold=FALSE, 
+                                annotate=TRUE, points=TRUE, limits = c(0,100)){
   
   #Create plot background
   plot <- df %>% 
-    ggplot( aes(x=!!sym(names(df[2])), y=!!sym(data_col), group=names(df[1])) ) +
-    scale_y_continuous(name = stringr::str_wrap({{ data_col }}, width = 15),
-                       limits=c(0,100), expand=c(0,0)) +
-    scale_x_discrete(expand=c(0.05,0.05))   
+    ggplot( aes(x = {{ x_axis }}, y = {{ y_axis }}, group = {{ group }}, colour = {{ group }} )) +
+    scale_y_continuous(name = stringr::str_wrap(y_axis_text, width = 15),
+                       limits= limits, 
+                       expand=c(0,0)) +
+    scale_x_discrete(name = x_axis_text,
+                     expand=c(0.05,0.05)) 
   
   # Optionally add annotation for 2020/21
   if (annotate==TRUE){
-    if ("2020/21" %in% pull(df, {{ data_col }})){
+    if ("2020/21" %in% pull(df, {{ x_axis }})){
     plot <- plot +
-      geom_vline(xintercept = "2020/21", linewidth = 0.3, linetype="dashed") +
-      annotate("label", label="A", x="2020/21", y=95, size=3)
+      geom_vline(xintercept = "2020/21", linewidth = 0.3, linetype = "dashed") +
+      annotate("label", label = "A", x = "2020/21", y = 95, size = 3)
     }
   }
   
@@ -388,12 +394,14 @@ cervical_line_graph <- function(df, data_col, colours, threshold=FALSE,
   # Optionally add points to line
   if (points==TRUE){
     plot <- plot +
-      geom_point(aes(x=!!sym(names(df[2])), y=!!sym(data_col)), colour=colours)
+      geom_point(aes(x= {{ x_axis }}, y= {{ y_axis }}, colour = {{ group }})) +
+      scale_color_manual(values = colours)
   }
   
   # Add main line to plot (last to appear over other lines)
   plot <- plot +
-    geom_line(colour=colours)
+    geom_line() + 
+    scale_color_manual(values = colours)
   
   # Add phs theme
     plot <- add_phs_plot_theme(plot)
