@@ -75,5 +75,4 @@ wrt_xlsx_kpi1_2549_5064 <- function(scr_1yr, scr_3yr, scr_5yr, styles, kpi_notes
   saveWorkbook(wb, wb_file_name, overwrite = TRUE)
 }
 
-
-
+#### End of script ----
