@@ -59,46 +59,57 @@ unflagged_exclusions <- c(
 ## 2.1: cervical files from ATOS ----
 cervical_demographics <- read_parquet(
   paste0(data_file_path, "SCCRS_KPI_Demographics_", extract_dl_date, ".parquet")
-) %>%
-  mutate(dob = dmy(dob)) %>%
-  mutate(registered_date = dmy(registered_date)) %>%
+) |>
+  mutate(dob = dmy(dob)) |>
+  mutate(registered_date = dmy(registered_date)) |>
   mutate(
     pc8 = format_postcode(current_postcode, format = "pc8"),
     .after = current_postcode
-  )
+  ) |>
+  mutate(current_practice = na_if(current_practice, "NOREG")) #Recode NOREG to NA so I can use coalesce later.
+# 553,041 new NAs
 
 cervical_exclusions <- read_parquet(
   paste0(data_file_path, "SCCRS_KPI_Exclusion_", extract_dl_date, ".parquet")
-) %>%
+) |>
   mutate(
     exclusion_start_date = dmy(exclusion_open_date),
     .before = exclusion_open_date
-  ) %>% # rename to match SCCRS database
-  mutate(exclusion_open_date = dmy(dateof_removafrom_call_recall)) %>% # rename to match SCCRS database
-  select(!dateof_removafrom_call_recall) %>% # Remove char column
-  mutate(exclusion_end_date = dmy(exclusion_end_date))
+  ) |> # rename to match SCCRS database
+  mutate(exclusion_open_date = dmy(dateof_removafrom_call_recall)) |> # rename to match SCCRS database
+  select(!dateof_removafrom_call_recall) |> # Remove char column
+  mutate(exclusion_end_date = dmy(exclusion_end_date)) |>
+  mutate(practice = na_if(practice, "NOREG")) #Recode NOREG to NA so I can use coalesce later.
+# 612,041 new NAs
 
 cervical_results <- read_parquet(
   paste0(data_file_path, "SCCRS_KPI_Result_", extract_dl_date, ".parquet")
-) %>%
-  mutate(dateof_examination = dmy(dateof_examination)) %>%
-  mutate(rejectedby_lab_date = dmy(rejectedby_lab_date)) %>%
-  mutate(cytology_bookedin_date = dmy(cytology_bookedin_date)) %>%
-  mutate(virology_bookedin_date = dmy(virology_bookedin_date)) %>%
-  mutate(date_lab_hpv_result_reported = dmy(date_lab_hpv_result_reported)) %>%
-  mutate(date_lab_cytology_result_reported = dmy(date_lab_cytology_result_reported)) %>%
-  mutate(authorised_date = date(dmy_hms(authorised_date))) %>%
-  mutate(referral_date = date(authorised_date) + 1) %>%
-  mutate(result_number = as.double(result_number)) %>%
-  mutate(pc8 = format_postcode(postcode, format = "pc8"), .after = postcode)
+) |>
+  mutate(dateof_examination = dmy(dateof_examination)) |>
+  mutate(rejectedby_lab_date = dmy(rejectedby_lab_date)) |>
+  mutate(cytology_bookedin_date = dmy(cytology_bookedin_date)) |>
+  mutate(virology_bookedin_date = dmy(virology_bookedin_date)) |>
+  mutate(date_lab_hpv_result_reported = dmy(date_lab_hpv_result_reported)) |>
+  mutate(date_lab_cytology_result_reported = dmy(date_lab_cytology_result_reported)) |>
+  mutate(authorised_date = date(dmy_hms(authorised_date))) |>
+  mutate(referral_date = date(authorised_date) + 1) |>
+  mutate(result_number = as.double(result_number)) |>
+  mutate(pc8 = format_postcode(postcode, format = "pc8"), .after = postcode) |>
+  #Recode NOREG to NA so I can use coalesce later.
+  mutate(practice = na_if(practice, "NOREG"))
+# 23,013 new NAs
 
 cervical_prompts <- read_parquet(
   paste0(data_file_path, "SCCRS_KPI_Prompt_", extract_dl_date, ".parquet")
-) %>%
-  mutate(dateof_prompt = dmy(dateof_prompt)) %>%
-  mutate(pc8 = format_postcode(postcode, format = "pc8"), .after = postcode)
+) |>
+  mutate(dateof_prompt = dmy(dateof_prompt)) |>
+  mutate(pc8 = format_postcode(postcode, format = "pc8"), .after = postcode) |>
+  #Recode NOREG to NA so I can use coalesce later.
+  mutate(practice = na_if(practice, "NOREG"))
+# 163,937 new NAs
 
 gc()
+
 ## 2.2: Read in simd data ----
 simd <- get_simd_postcode() %>%
   select(pc8, simd2020v2_sc_quintile, hb2019, hb2019name)
@@ -109,7 +120,18 @@ simd <- get_simd_postcode() %>%
 cervical_demographics_single <- cervical_demographics |>
   distinct() |>
   rename(pc8_demo = pc8) |>
-  filter(registered_date <= dmy(fy_end_date))
+  filter(registered_date <= dmy(fy_end_date))# |>  
+  # mutate(across(starts_with("course_date"), ~ dmy(.x))) |>
+  # mutate(vacc_courses = as.integer(!is.na(course_date1)) +
+  #          as.integer(!is.na(course_date2)) +
+  #          as.integer(!is.na(course_date3))) |>
+  # mutate(vacc_status = case_when(
+  #   vacc_courses == 0 ~ "Unvaccinated",
+  #   vacc_courses == 3 ~ "Fully Vaccinated",
+  #   course_type1 == "Gardasil" & course_date1 >= dmy("01-08-2014") &
+  #     vacc_courses == 2 ~ "Fully Vaccinated",
+  #   .default = "Partially Vaccinated"
+  # ))
 
 ## 3.2: Exclusion extract ----
 # Exclusion rules:
@@ -137,13 +159,11 @@ cervical_exclusions_open <- cervical_exclusions %>%
 ## 3.3: Prompts Extract ----
 # Reformat prompts data to flag which invites appear in each financial year
 cervical_prompt_data <- cervical_prompts %>%
-  filter(dateof_prompt >= fy_start_date_5) |>
+  filter(dateof_prompt >= dmy(fy_start_date_first)) |>
   select(upi_number, prompt_type, screeningstatus, dateof_prompt, pc8_invite = pc8, practice_invite = practice) %>%
   arrange(upi_number, desc(dateof_prompt)) |>
-  mutate(
-    financial_year = create_fin_year(dateof_prompt)
-  ) |>
-  filter(financial_year %in% fin_year_5) 
+  mutate(financial_year = create_fin_year(dateof_prompt)) |>
+  filter(financial_year %in% report_yrs) 
 
 ## 3.4: Results Extract ----
 cervical_results_tidy <- cervical_results |>
@@ -153,15 +173,14 @@ cervical_results_tidy <- cervical_results |>
 
 rm(cervical_demographics, cervical_prompts, cervical_results, cervical_exclusions)
 
-gc()
 
 # 4: Create KPI extracts ----
 ## 4.1: KPI 1 ----
 ### 4.1.1: KPI 1.1 Extract ----
 # Assign financial years to upi records
 cervical_demographics_fin_yr <- cervical_demographics_single |>
-  crossing(fin_year_5) |>
-  rename(financial_year = fin_year_5) |>
+  crossing(report_yrs) |>
+  rename(financial_year = report_yrs) |>
   mutate(
     start_year = as.integer(str_sub(financial_year, 1, 4)),
     year_start = make_date(start_year, 4, 1),
@@ -173,9 +192,6 @@ cervical_demographics_fin_yr <- cervical_demographics_single |>
     start_date_5_5 = make_date(year(year_start) - 5, 10, 1),
     start_date_3_5 = make_date(year(year_start) - 3, 10, 1),
   )
-
-gc()
-
 
 # Join demographics data with exclusions and results data. Prompts data is also 
 # joined for assigning postcode. Then join with Deprivation data
@@ -189,7 +205,12 @@ kpi1_1_extract <- cervical_demographics_fin_yr |>
             multiple = "last"
   ) |>
   mutate(exclusion_end_date = na_if(exclusion_end_date, ymd("9999-12-31"))) |> 
-  left_join(cervical_results_tidy,
+  left_join(select(cervical_results_tidy,
+                   upi_number, dateof_examination,  
+                   pc8_screen, practice_res,
+                   screening_status,
+                   sample_taker_location_type
+                   ),
             by = join_by(
               upi_number,
               year_end >= dateof_examination
@@ -227,19 +248,20 @@ kpi1_1_extract <- cervical_demographics_fin_yr |>
   )) |>
   filter(eligible == 1) |> 
   add_postcode() |>
-  select(financial_year,
-         "NHS Board of Residence" = hb2019name,
-         "Deprivation Category" = simd2020v2_sc_quintile,
-         "CHI" = upi_number,
-         dob, age, eligible, scr5_5, scr3_5, screen, everything()
-  )
-
-
-table(kpi1_1_extract$financial_year)
+  select(upi_number, financial_year, postcode,
+         "NHS Board of Residence" = hb2019name, hb2019, 
+         "Deprivation Category" = simd2020v2_sc_quintile, 
+         dob, age, age_group, age_group_25_64, age_group2549_5064,
+         PracticeCode, 
+         screening_status, 
+         type_of_exclusion, 
+         dateof_examination, sample_taker_location_type,
+         dateof_prompt, 
+         eligible, exclusion_flag, 
+         scr5_5, scr3_5, screen, uptake_flag
+         )
 
 rm(cervical_demographics_fin_yr)
-
-gc()
 
 ### 4.1.2: KPI 1.2 Extract ----
 
@@ -284,22 +306,28 @@ kpi1_2_extract <- cervical_prompt_data |>
   add_age() |>
   add_flags() |>
   add_postcode() |>
-  select(upi_number,
-         "NHS Board of Residence" = hb2019name,
+  select(upi_number, financial_year,
+         dob, age_group, age_group_25_64, age_group2549_5064,
+         "NHS Board of Residence" = hb2019name, hb2019, postcode,
          "Deprivation Category" = simd2020v2_sc_quintile,
-         dob, uptake_flag, everything()
-  )
+         gp_practice_code, PracticeCode,
+         screeningstatus, 
+         type_of_exclusion, 
+         prompt_type, dateof_prompt, dateof_examination, 
+         exclusion_flag, uptake_flag, invite_fy_flag)
 
-gc()
+                     
 
 ## 4.2: KPI 2 Extract ----
 # Flag or results either arriving in financial year or reported in financial 
 # year. 
 cervical_results_kpi2 <- cervical_results_tidy |>
-  filter(authorised_date >= fy_start_date_5 |
-           rejectedby_lab_date >= fy_start_date_5 |
-           virology_bookedin_date >= fy_start_date_5 |
-           cytology_bookedin_date >= fy_start_date_5) |>
+  filter(if_any( 
+    c(authorised_date, 
+      rejectedby_lab_date, 
+      virology_bookedin_date, 
+      cytology_bookedin_date ), 
+    ~ .x >= dmy(fy_start_date_first ))) |> 
   mutate(
     arrived_date = coalesce(
       rejectedby_lab_date,
@@ -321,7 +349,7 @@ cervical_results_kpi2 <- cervical_results_tidy |>
                             )
     )
   ) |>
-  filter(reported_in_fy %chin% fin_year_5 | arrived_in_fy %chin% fin_year_5) |>
+  filter(reported_in_fy %chin% report_yrs | arrived_in_fy %chin% report_yrs) |>
   mutate(
     reported_fy = if_else(!is.na(reported_in_fy), 1, 0),
     arrived_fy = if_else(!is.na(arrived_in_fy), 1, 0)
@@ -331,9 +359,14 @@ cervical_results_kpi2 <- cervical_results_tidy |>
     names_to = "fy_source",
     values_to = "financial_year"
   ) |>
-  filter(!is.na(financial_year) & financial_year %in% fin_year_5) %>%
-  distinct(upi_number, financial_year, .keep_all = TRUE) |>
-  select(-fy_source) |>
+  filter(!is.na(financial_year) & financial_year %in% report_yrs) %>%
+  group_by(upi_number, financial_year) %>% 
+  mutate(result_number_checker = if_else(is.na(result_number), 
+                         - cumsum(is.na(result_number)), 
+                         result_number )) %>% 
+  ungroup() |> 
+  distinct(upi_number, financial_year, result_number_checker, .keep_all = TRUE) |>
+  select(-fy_source, result_number_checker) |>
   mutate(
     # Add flag for results reported within 14 calendar days after screen
     reported_14 = if_else(
@@ -366,18 +399,27 @@ kpi2_extract <- cervical_results_kpi2 |>
   add_flags(exclusion = FALSE) |>
   add_postcode() |>
   select(!c(start_year, year_start, year_end, examination_minus_6m)) |>
-  select(financial_year,
-         "NHS Board of Residence" = hb2019name,
-         "Deprivation Category" = simd2020v2_sc_quintile,
-         dob, age, reported_fy, reported_14, arrived_fy, rejected, everything()
-  )
+  select(upi_number, financial_year,
+         "NHS Board of Residence" = hb2019name, postcode, hb2019,
+         "Deprivation Category" = simd2020v2_sc_quintile, gp_practice_code,
+         dob, age, age_group, age_group_25_64, age_group2549_5064,
+         screening_status, 
+         dateof_examination, laboratory, rejectedby_lab_date, 
+         sample_rejectedby_lab, cytology_bookedin_date, virology_bookedin_date, 
+         date_lab_hpv_result_reported, date_lab_cytology_result_reported, 
+         authorised_date, hpv_rest_result, cytology_test_result, 
+         figo_stage, 
+         histologicalfailurepost_treatment, result_number, rejection_reason, 
+         sample_taker_location_type, referral_date, arrived_date,
+         dateof_prompt,
+         reported_fy, reported_14, arrived_fy, rejected
+         )
 
 rm(cervical_results_kpi2)
-gc()
 
 ## 4.3: KPI 3 Extract ----
 # Create a look up for financial years
-fy_lookup <- tibble(financial_year = fin_year_5) %>%
+fy_lookup <- tibble(financial_year = report_yrs) %>%
   mutate(
     start_year = as.integer(str_sub(financial_year, 1, 4)),
     year_start = make_date(start_year, 4, 1),
@@ -389,11 +431,11 @@ fy_lookup <- tibble(financial_year = fin_year_5) %>%
 # Identify samples reported within the financial year with cytology and HPV 
 # results as well as samples reported within 6 months of their screening date
 cervical_results_kpi3 <- cervical_results_tidy %>%
-  filter(authorised_date >= fy_start_date_5) |>
+  filter(authorised_date >= fy_start_date_first) |>
   left_join(fy_lookup,
             by = join_by(between(authorised_date, year_start, year_end_6m)),
             multiple = "all") |>
-  filter(financial_year %in% fin_year_5) |>
+  filter(financial_year %in% report_yrs) |>
   mutate(
     reported_fy = if_else(between(authorised_date, year_start, year_end),
                           1, 0, missing = 0),
@@ -422,8 +464,6 @@ cervical_results_kpi3 <- cervical_results_tidy %>%
   filter(reported_cyt_fy == 1 | reported_hpv_fy == 1 | reported_fy == 1 | 
            reported_fy_6m == 1)
 
-gc()
-
 ### 4.3.1: KPI 3.1 and KPI 3.2 ----
 # Join results with demographics and prompt data. Prompt data is only used 
 # for assigning postcode.
@@ -446,12 +486,23 @@ kpi3_extract <- cervical_results_kpi3 |>
             examination_minus_6m)) |> 
   select(financial_year,
          upi_number,
-         "NHS Board of Residence" = hb2019name, 
-         "Deprivation Category" = simd2020v2_sc_quintile,
-         dob, age, reported_cyt_fy, reported_cyt_unsat, reported_hpv_fy, 
-         reported_hpv_fail, everything())
+         "NHS Board of Residence" = hb2019name, hb2019,
+         "Deprivation Category" = simd2020v2_sc_quintile, postcode,
+         dob, age, age_group, age_group_25_64,age_group2549_5064,                        
+         gp_practice_code, PracticeCode,
+         screening_status,
+         dateof_prompt,
+         dateof_examination, 
+         laboratory, rejectedby_lab_date, sample_rejectedby_lab, 
+         cytology_bookedin_date, virology_bookedin_date, 
+         date_lab_hpv_result_reported, date_lab_cytology_result_reported,
+         authorised_date, hpv_rest_result, cytology_test_result, figo_stage,
+         histologicalfailurepost_treatment, result_number, rejection_reason,
+         referral_date, reported_fy, reported_fy_6m, reported_fail_unsat, 
+         reported_cyt_fy, reported_cyt_unsat, reported_hpv_fy, 
+         reported_hpv_fail
+  )
 
-gc()
 
 ### 4.3.2: KPI 3.3 Extract ----
 
@@ -485,8 +536,6 @@ cervical_results_kpi3_3  <- cervical_results_kpi3 %>%
   ungroup() %>% 
   mutate(repeat_scr = ifelse(first_fail < visit, 1, 0)) 
 
-gc()
-
 # Join results data with demographic and prompts data. Prompt data is used for
 # assigning postcode.
 kpi3_3_extract <- cervical_results_kpi3_3 |> 
@@ -508,35 +557,67 @@ kpi3_3_extract <- cervical_results_kpi3_3 |>
             examination_minus_6m)) |> 
   select(financial_year,
          upi_number,
+         "NHS Board of Residence" = hb2019name, hb2019,
+         "Deprivation Category" = simd2020v2_sc_quintile, postcode,
+         dob, age, age_group, age_group_25_64,age_group2549_5064,                        
+         gp_practice_code, PracticeCode,
+         screening_status,
+         dateof_prompt,
+         dateof_examination, 
+         laboratory, rejectedby_lab_date, sample_rejectedby_lab, 
+         cytology_bookedin_date, virology_bookedin_date, 
+         date_lab_hpv_result_reported, date_lab_cytology_result_reported,
+         authorised_date, hpv_rest_result, cytology_test_result, figo_stage,
+         histologicalfailurepost_treatment, result_number, rejection_reason,
+         referral_date,
+         first_reported_fy, repeat_scr)
+
+## KPI 4.1/4.2 Extract, join results data with demographics ----
+# Then join with Deprivation data
+kpi4_extract_join <- left_join(cervical_results_kpi4,
+                               cervical_demographics_data,
+                               by = "upi_number") %>% 
+  mutate(pc8_result = coalesce(pc8_result, pc8)) %>% 
+  left_join(simd, by = c("pc8_result" = "pc8")) %>% 
+  mutate(financial_year = fin_yr, .before = 1) %>% 
+  mutate(hb2019name = stringr::str_replace(hb2019name, "NHS ", ""),
+         simd2020v2_sc_quintile = factor(simd2020v2_sc_quintile,
+                                         levels = c("1", "2", "3", "4", "5"))) %>% 
+  # Drop UPI column as not required any more
+  select(!upi_number) %>% 
+  select(financial_year,
          "NHS Board of Residence" = hb2019name, 
          "Deprivation Category" = simd2020v2_sc_quintile,
-         dob, age, first_reported_fy, repeat_scr, everything())
+         dob, age, hpv_reports_fy, hpv_pos, hpv_adequate, colp_ref, sampled_fy, everything())
+
 
 rm(cervical_results_kpi3, cervical_results_kpi3_3)
-gc()
 
 # 5: Save outputs ----
 
 write_parquet(
   kpi1_1_extract,
-  paste0(fy_folder_path, "Checks/", "kpi1_1_extract_update.parquet")
+  paste0(fy_folder_path, "temp/", "kpi1_1_extract_update.parquet")
 )
 write_parquet(
   kpi1_2_extract,
-  paste0(fy_folder_path, "Checks/", "kpi1_2_extract_update.parquet")
+  paste0(fy_folder_path, "temp/", "kpi1_2_extract_update.parquet")
 )
 write_parquet(
   kpi2_extract,
-  paste0(fy_folder_path, "Checks/", "kpi2_extract_update.parquet")
+  paste0(fy_folder_path, "temp/", "kpi2_extract_update.parquet")
 )
 write_parquet(
   kpi3_extract,
-  paste0(fy_folder_path, "Checks/", "kpi3_extract_update.parquet")
+  paste0(fy_folder_path, "temp/", "kpi3_extract_update.parquet")
 )
 write_parquet(
   kpi3_3_extract,
-  paste0(fy_folder_path, "Checks/", "kpi3_3_extract_update.parquet")
+  paste0(fy_folder_path, "temp/", "kpi3_3_extract_update.parquet")
 )
+
+# End of Script ----
+
 
 gc()
 
