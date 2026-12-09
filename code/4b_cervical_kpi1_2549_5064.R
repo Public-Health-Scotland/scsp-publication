@@ -4,7 +4,7 @@
 ## 
 ## Adult Screening Team
 ## Created: 23/08/2024
-## Last update: 25/11/2026
+## Last update: 08/12/2026
 ## Analysts: Ben Duncan & John Quinn
 ## 
 ## Written/run on RStudio Posit Workbench
@@ -29,10 +29,9 @@ source("src/func_cervical_wrt_xlsx_workbook.R")
 source("src/func_cervical_wrt_xlsx_workbook_2549_5064.R")
 
 
-# Clean global environment
-rm(list=ls(pattern = "kpi[2-6]|atos"))
+# Clean global environmentrm(list=ls(pattern = "kpi[2-3]"))
 
-# Variables
+# Variables ----
 scr_period_5yr <- paste0("The ", fin_yr, " 5.5-year look-back period: 1st October ", 
                                 year(dmy(fy_start_date_5_5)), "- 31st March ", yr_end)
 scr_period_3yr <- paste0("The ", fin_yr, " 3.5-year look-back period: 1st October ", 
@@ -74,9 +73,9 @@ kpi_notes <- list(
                        "to attend cervical screening every three years ",
                        "and those aged 50-64 every five. From March 2020, ",
                        "women aged 25-64 are invited every five years. ",
-                       "This will be implemented to the KPI analysis in ", # Draft - needs adjusting
-                       all_scr5_5_start, "/", all_scr5_5_start+1, # Draft - needs adjusting
-                       ", to allow screening participant to move to the new recall."), # Draft - needs adjusting
+                       "This will be implemented to the KPI analysis in ",
+                       all_scr5_5_start, "/", all_scr5_5_start+1,
+                       ", to allow screening participant to move to the new recall."),
                 "",
                 "            Table 1: Age-appropriate look-back period at a given point in time",
                 "", #kpi_notes$kpi1_cov_periods_table,
@@ -334,4 +333,4 @@ wrt_xlsx_kpi1_2549_5064(scr_period_1yr, scr_period_3yr, scr_period_5yr, fmt_styl
                         save_to_kpi1_sd_xlsx)
 
 
-#### End of Script ####
+# End of Script ----
