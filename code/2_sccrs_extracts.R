@@ -23,9 +23,6 @@ pacman::p_load(phsmethods, phslookups, data.table, readr, dplyr,
 # Clean global environment
 rm(list = ls())
 
-setwd("/PHI_conf/CancerGroup1/Topics/Git/John/cervical_kpi_dev_uat/cervical_kpi_dev_uat")
-
-
 # Source variables
 source("code/1_housekeeping.R")
 source("src/func_cervical_kpi_calc_graph.R")
