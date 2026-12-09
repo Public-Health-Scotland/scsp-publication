@@ -35,14 +35,15 @@ rm(list=ls(pattern = "kpi[2-6]|atos|date"))
 
 # 2: Read in extract data ----
 ### Import KPI extract
+### Import KPI extract
 kpi1_1_extract <- arrow::read_parquet(paste0(fy_folder_path,
-                                  "Checks/kpi1_1_extract", "_update", ".parquet")) %>%
+                                  "temp/kpi1_1_extract", "_update", ".parquet")) %>%
   # remove any data without health board information
   filter(!is.na(`NHS Board of Residence`))
 
 
 kpi1_2_extract <- arrow::read_parquet(paste0(fy_folder_path,
-                                  "Checks/kpi1_2_extract", "_update", ".parquet")) %>%
+                                  "temp/kpi1_2_extract", "_update", ".parquet")) %>%
   # remove any data without health board information
   filter(!is.na(`NHS Board of Residence`))
 
@@ -175,7 +176,7 @@ cov_age_table <- kpi1_1 %>%
 
 # Table for printing
 kpi1_1_5yr <- cov_age_table %>% 
-  filter(financial_year %in% fin_year_5) %>% 
+  filter(financial_year %in% report_yrs) %>% 
   pivot_wider(names_from = financial_year,
               values_from = age_appr_coverage) %>% 
   rename("Health Board of Residence" = hbres_screen)
@@ -183,10 +184,12 @@ kpi1_1_5yr <- cov_age_table %>%
 # Graph for printing
 kpi1_1_graph <- cov_age_table %>%
   filter(financial_year %in% fin_year_5) %>%
-  select("Health Board of Residence" = hbres_screen,
-         "Financial Year" = financial_year, 
-         "Age-appropriate Coverage (%)" = age_appr_coverage) |> 
-  cervical_column_graph(data_col = "Age-appropriate Coverage (%)",
+  cervical_column_graph(x_axis = hbres_screen,
+                        y_axis = age_appr_coverage,
+                        group = financial_year,
+                        x_axis_text = "Health Board of Residence",
+                        y_axis_text = "Age-appropriate Coverage (%)",
+                        legend_text = "Financial Year",
                         colours = create_palette(pull(cov_age_table, financial_year)),
     threshold = 80)
 
@@ -197,10 +200,11 @@ kpi1_1_graph <- cov_age_table %>%
 # Scotland graph
 kpi1_1_graph_scotland <- cov_age_table %>%
   filter(hbres_screen=="Scotland") %>%
-  select("Health Board of Residence" = hbres_screen,
-         "Financial Year" = financial_year, 
-         "Age-appropriate Coverage (%)" = age_appr_coverage) |> 
-  cervical_line_graph(data_col = "Age-appropriate Coverage (%)",
+  cervical_line_graph(x_axis = financial_year,
+                      y_axis = age_appr_coverage,
+                      x_axis_text = "Financial_year",
+                      y_axis_text = "Age-appropriate Coverage (%)",
+                      group = hbres_screen,
                       colours = create_palette(1),
                       threshold = 80
 )
@@ -217,7 +221,7 @@ simd_cov_table <- kpi1_1_simd %>%
 
 # Tables for printing
 kpi1_1a_scotland <- simd_cov_table %>% 
-  filter(financial_year %in% fin_year_5) %>% 
+  filter(financial_year %in% report_yrs) %>% 
   filter(hbres_screen == "Scotland") 
 
 kpi1_1a_5yr_table <- kpi1_1a_scotland %>% 
@@ -236,9 +240,12 @@ kpi1_1a_1yr_table <- simd_cov_table %>%
 # Graph for printing
 kpi1_1a_graph <- kpi1_1a_scotland %>%
   filter(financial_year %in% fin_year_5) %>%
-  select("Deprivation (SIMD)" = simd, "Financial Year" = financial_year,
-         "Age-appropriate Coverage (%)" = age_appr_coverage) |> 
-  cervical_column_graph(data_col = "Age-appropriate Coverage (%)", 
+  cervical_column_graph(x_axis = simd,
+                        y_axis = age_appr_coverage,
+                        x_axis_text = "Deprivation (SIMD)",
+                        y_axis_text = "Age-appropriate Coverage (%)", 
+                        group = financial_year,
+                        legend_text = "Financial Year",
                         colours = create_palette(pull(kpi1_1a_scotland, financial_year)),
                         threshold = 80)
 
@@ -247,14 +254,14 @@ kpi1_1a_graph <- kpi1_1a_scotland %>%
 #        width = 7.5, height = 4)
 
 ### 4.1.3: KPI 1 - Coverage by Age group, 5 year trend data ----
-cov_age_table <- kpi1_1 %>% 
+cov_age_group_table <- kpi1_1 %>% 
   filter(age_group %in% c("25-29", "30-34", "35-39", "40-44", 
                           "45-49", "50-54", "55-59", "60-64")) %>% 
   select(!c(hb2019, eligible, screened))
 
 # Table for printing
-kpi1_1b_scotland <- cov_age_table %>% 
-  filter(financial_year %in% fin_year_5) %>% 
+kpi1_1b_scotland <- cov_age_group_table %>% 
+  filter(financial_year %in% report_yrs) %>% 
   filter(hbres_screen == "Scotland")
 
 kpi1_1b_5yr_table <- kpi1_1b_scotland %>% 
@@ -263,21 +270,22 @@ kpi1_1b_5yr_table <- kpi1_1b_scotland %>%
   select(!hbres_screen) %>% 
   rename("Age Group" = age_group)
 
-kpi1_1b_1yr_table <- cov_age_table %>% 
+kpi1_1b_1yr_table <- cov_age_group_table %>% 
   filter(financial_year == fin_yr) %>% 
   select(!financial_year) %>% 
   pivot_wider(names_from = hbres_screen,
               values_from = age_appr_coverage) %>% 
   rename("Age Group" = age_group)
 
-
 # Graph for printing
 kpi1_1b_graph <- kpi1_1b_scotland %>%
   filter(financial_year %in% fin_year_5) %>%
-  select("Age Group" = age_group, 
-         "Financial Year" = financial_year, 
-         "Age-appropriate Coverage (%)" = age_appr_coverage) |> 
-  cervical_column_graph(data_col = "Age-appropriate Coverage (%)",
+  cervical_column_graph(x_axis = age_group,
+                        y_axis = age_appr_coverage,
+                        group = financial_year,
+                        x_axis_text = "Age Group",
+                        y_axis_text = "Age-appropriate Coverage (%)",
+                        legend_text = "Financial Year",
                         colours = create_palette(pull(kpi1_1b_scotland, financial_year)),
                         threshold = 80)
 
@@ -303,18 +311,22 @@ kpi1_1c_table <- kpi1_1c_scotland %>%
 
 # Graph for printing
 kpi1_1c_graph1 <- kpi1_1c_scotland %>%
-  select("Age Group" = age_group,
-         "Deprivation (SIMD)" = simd,
-         "Age-appropriate Coverage (%)" = age_appr_coverage) |> 
-  cervical_column_graph(data_col = "Age-appropriate Coverage (%)",
+  cervical_column_graph(x_axis = age_group,
+                        y_axis = age_appr_coverage,
+                        group = simd,
+                        x_axis_text = "Age Group",
+                        y_axis_text = "Age-appropriate Coverage (%)",
+                        legend_text = "Deprivation (SIMD)",
                         colours = create_palette(pull(kpi1_1c_scotland, simd)),
                         threshold = 80)
 
 kpi1_1c_graph2 <- kpi1_1c_scotland %>%
-  select("Deprivation (SIMD)" = simd,
-         "Age Group" = age_group,
-         "Age-appropriate Coverage (%)" = age_appr_coverage) |> 
-  cervical_column_graph(data_col = "Age-appropriate Coverage (%)",
+  cervical_column_graph(x_axis = simd,
+                        y_axis = age_appr_coverage,
+                        group = age_group,
+                        x_axis_text = "Deprivation (SIMD)",
+                        y_axis_text = "Age-appropriate Coverage (%)",
+                        legend_text = "Age Group",
                         colours = create_palette(pull(kpi1_1c_scotland, age_group)),
                         threshold = 80)
 
@@ -334,7 +346,7 @@ upt_age_table <- kpi1_2_age %>%
 
 # Table for printing
 kpi1_2_5yr <- upt_age_table %>% 
-  filter(financial_year %in% fin_year_5) %>% 
+  filter(financial_year %in% report_yrs) %>% 
   pivot_wider(names_from = financial_year,
               values_from = uptake) %>% 
   rename("Health Board of Residence" = hbres_invite)
@@ -342,10 +354,12 @@ kpi1_2_5yr <- upt_age_table %>%
 # Graph for printing
 kpi1_2_graph <- upt_age_table %>%
   filter(financial_year %in% fin_year_5) %>%
-  select("Health Board of Residence" = hbres_invite,
-         "Financial Year" = financial_year, 
-         "Uptake (%)" = uptake) |> 
-  cervical_column_graph(data_col = "Uptake (%)",
+  cervical_column_graph(x_axis = hbres_invite,
+                        y_axis = uptake,
+                        group = financial_year,
+                        x_axis_text = "Health Board of Residence",
+                        y_axis_text = "Uptake (%)",
+                        legend_text = "Financial Year",
                         colours = create_palette(pull(upt_age_table, financial_year)),
                         threshold = 80)
 
@@ -356,10 +370,11 @@ kpi1_2_graph <- upt_age_table %>%
 # Scotland Graph for Printing
 kpi1_2_graph_scotland <- upt_age_table %>%
   filter(hbres_invite=="Scotland") %>%
-  select("Health Board of Residence" = hbres_invite,
-         "Financial Year" = financial_year, 
-         "Uptake (%)" = uptake) |> 
-  cervical_line_graph(data_col = "Uptake (%)",
+  cervical_line_graph(x_axis = financial_year,
+                      y_axis = uptake,
+                      group = hbres_invite,
+                      x_axis_text = "Financial Year",
+                      y_axis_text = "Uptake (%)",
                       colours = create_palette(1),
                       threshold = 80)
 
@@ -375,7 +390,7 @@ upt_simd_table <- kpi1_2_simd %>%
 
 # Tables for printing
 kpi1_2a_scotland <- upt_simd_table %>% 
-  filter(financial_year %in% fin_year_5) %>% 
+  filter(financial_year %in% report_yrs) %>% 
   filter(hbres_invite == "Scotland") 
 
 kpi1_2a_5yr_table <- kpi1_2a_scotland %>% 
@@ -394,9 +409,12 @@ kpi1_2a_1yr_table <- upt_simd_table %>%
 # Graph for printing
 kpi1_2a_graph <- kpi1_2a_scotland %>%
   filter(financial_year %in% fin_year_5) %>% 
-  select("Deprivation (SIMD)" = simd, "Financial Year" = financial_year,
-         "Uptake (%)" = uptake) |> 
-  cervical_column_graph(data_col = "Uptake (%)",
+  cervical_column_graph(x_axis = simd,
+                        y_axis = uptake,
+                        group = financial_year,
+                        x_axis_text = "Deprivation (SIMD)",
+                        y_axis_text = "Uptake (%)",
+                        legend_text = "Financial_year",
                         colours = create_palette(pull(kpi1_2a_scotland, financial_year)),
                         threshold = 80)
 
@@ -412,7 +430,7 @@ upt_age_5yr_table <- kpi1_2_age %>%
 
 # Table for printing
 kpi1_2b_scotland <- upt_age_5yr_table %>% 
-  filter(financial_year %in% fin_year_5) %>% 
+  filter(financial_year %in% report_yrs) %>% 
   filter(hbres_invite == "Scotland")
 
 kpi1_2b_5yr_table <- kpi1_2b_scotland %>% 
@@ -428,15 +446,16 @@ kpi1_2b_1yr_table <- upt_age_5yr_table %>%
               values_from = uptake) %>% 
   rename("Age Group" = age_group)
 
-
 # Graph for printing
 kpi1_2b_graph <- kpi1_2b_scotland %>%
-  filter(financial_year %in% fin_year_5) %>% 
-  select("Age Group" = age_group, 
-         "Financial Year" = financial_year, 
-         "Uptake (%)" = uptake) |> 
-  cervical_column_graph(data_col = "Uptake (%)",
-                        colours = create_palette(pull(kpi1_2b_scotland, financial_year)),
+  filter(financial_year %in% fin_year_5)  %>%
+  cervical_column_graph(x_axis = age_group,
+                        y_axis = uptake,
+                        group = financial_year,
+                        x_axis_text = "Age Group",
+                        y_axis_text = "Uptake (%)",
+                        legend_text = "Financial Year",
+                        colours = create_palette(pull(kpi1_2a_scotland, financial_year)),
                         threshold = 80)
 
 # ggsave(filename = paste0(fy_folder_path, "graphs/kpi1_2b_", year_label, ".png"),
@@ -460,19 +479,23 @@ kpi1_2c_table <- kpi1_2c_scotland %>%
   rename("Deprivation (SIMD)" = simd)
 
 # Graph for printing
-kpi1_2c_graph1 <- kpi1_2c_scotland %>%
-  select("Age Group" = age_group,
-         "Deprivation (SIMD)" = simd,
-         "Uptake (%)" = uptake) |> 
-  cervical_column_graph(data_col = "Uptake (%)",
+kpi1_2c_graph1 <- kpi1_2c_scotland  %>%
+  cervical_column_graph(x_axis = age_group,
+                        y_axis = uptake,
+                        group = simd,
+                        x_axis_text = "Age Group",
+                        y_axis_text = "Uptake (%)",
+                        legend_text = "Deprivation (SIMD)",
                         colours = create_palette(pull(kpi1_2c_scotland, simd)),
                         threshold = 80)
 
 kpi1_2c_graph2 <- kpi1_2c_scotland %>%
-  select("Deprivation (SIMD)" = simd,
-         "Age Group" = age_group,
-         "Uptake (%)" = uptake) |> 
-  cervical_column_graph(data_col = "Uptake (%)", 
+  cervical_column_graph(x_axis = simd,
+                        y_axis = uptake,
+                        group = age_group,
+                        x_axis_text = "Deprivation (SIMD)",
+                        y_axis_text = "Uptake (%)",
+                        legend_text = "Age Group",
                         colours = create_palette(pull(kpi1_2c_scotland, age_group)),
                         threshold = 80)
 
