@@ -1,0 +1,429 @@
+################################################################################
+## R Cervical Screening UAT - KPI Development
+## 3_nccias_extract.R
+## 
+## Ditte Andersen
+## 
+## Colposcopy Extract for KPI analysis 
+## 
+## 04/11/24
+## 
+## Written/run on RStudio Posit Workbench
+## R version 4.1.2 (Bird Hippie) - 2021-11-01
+## Session require 20,000 MB memory to run
+################################################################################
+
+
+#### Packages
+library(here)
+library(readr)
+library(dplyr)
+library(tidyr)
+library(tidylog)
+library(lubridate)
+library(forcats)
+library(janitor)
+library(phsmethods)
+
+
+## Clean global environment
+rm(list=ls())
+
+### Sourcing
+source(here("code/1_housekeeping.R"))
+source(here("src/cervical_kpi_functions.R"))
+
+
+
+#### Importing NCCIAS extract, SCRRS demographics and results extracts and SIMD lookup ----
+cervical_demographics <- read_parquet(
+  paste0(data_file_path, "SCCRS_KPI_Demographics_", extract_dl_date, ".parquet")
+) %>%
+  mutate(dob = dmy(dob)) %>%
+  mutate(registered_date = dmy(registered_date)) %>%
+  mutate(
+    pc8 = format_postcode(current_postcode, format = "pc8"),
+    .after = current_postcode
+  )
+
+## 2.2: Read in simd data ----
+simd <- get_simd_postcode() %>%
+  select(pc8, simd2020v2_sc_quintile, hb2019, hb2019name)
+  right_join(cervical_demographics, by = "pc8") %>% 
+  mutate(hb2019 = case_when(hb2019 == "S08000015" ~ "Ayrshire and Arran",
+                            hb2019 == "S08000016" ~ "Borders",
+                            hb2019 == "S08000017" ~ "Dumfries and Galloway",
+                            hb2019 == "S08000029" ~ "Fife",
+                            hb2019 == "S08000019" ~ "Forth Valley",
+                            hb2019 == "S08000020" ~ "Grampian",
+                            hb2019 == "S08000031" ~ "Greater Glasgow and Clyde",
+                            hb2019 == "S08000022" ~ "Highland",
+                            hb2019 == "S08000032" ~ "Lanarkshire",
+                            hb2019 == "S08000024" ~ "Lothian",
+                            hb2019 == "S08000025" ~ "Orkney",
+                            hb2019 == "S08000026" ~ "Shetland",
+                            hb2019 == "S08000030" ~ "Tayside",
+                            hb2019 == "S08000028" ~ "Western Isles"),
+         simd2020v2_sc_quintile = factor(simd2020v2_sc_quintile,
+                                         levels = c("1", "2", "3", "4", "5")))
+
+
+nccias_extract <- read_csv(paste0(atos_file_path, "NCCIAS_KPI_",
+                                  nccias_dl_date, ".csv"),
+                           col_types = cols(.default = "c")) %>%
+  clean_names() %>% 
+  rename("upi_number" = "chi_number") %>% 
+  left_join(simd20_data, by = "upi_number")
+
+
+scrrs_results <- read_csv(paste0(atos_file_path, "SCCRS_KPI_Result_",
+                                    extract_dl_date, ".csv"),
+                             col_types = cols(.default = "c")) %>%
+  clean_names() %>% 
+  left_join(simd20_data, by = "upi_number")
+
+
+#### KPI 4.3
+## KPI 4.3a - Positive predictive value of screening result for detection of invasive cancer at colposcopy
+# Numerator: Number of individuals identified with invasive cervical cancer at or following colposcopy
+# Denominator: Total number of individuals receiving colposcopy in the reporting period
+kpi4_3a_nccias <- nccias_extract %>%
+  # Flag colposcopies within FY
+  # Flag invasive cancer as an "Invasion" entry within outcome_cervical
+  mutate(colp_fy = case_when(between(dmy(colposcopy_date), dmy(fy_start_date), dmy(fy_end_date)) == TRUE ~ 1,
+         .default = 0),
+         inv = ifelse(outcome_cervical == "Invasion", 1, 0)) %>% 
+  filter(colp_fy == 1) %>% 
+  arrange(upi_number, desc(inv)) %>% 
+  distinct(upi_number, .keep_all = TRUE) %>% 
+  left_join(cervical_demographics,
+            by = "upi_number") %>%
+    # remove any data without hb2019 health board information
+    filter(!is.na(hb2019)) %>% 
+    rename("NHS Board of Residence" = hb2019,
+           "Deprivation Category" = simd2020v2_sc_quintile)
+
+## Alternatively use SCRRS results extract
+kpi4_3a_scrrs <- scrrs_results %>%
+  # Flag referrals within FY
+  # Flag invasive cancer as any entry within figo_stage - Figo stage likely entered for biopsy, not final result
+  # No referral date, using result authorised date as referral date
+  mutate(colp_ref_fy = case_when(referral_generated == "Y" 
+                                 & (between(dmy_hms(authorised_date), dmy(fy_start_date), dmy(fy_end_date))) == TRUE
+                                 ~ 1,
+                                 .default = 0),
+         inv = ifelse(!is.na(figo_stage), 1, 0)) %>% 
+  # Filter referrals within FY
+  filter(colp_ref_fy == 1) %>%
+  # Sort by UPI and Inv flag
+  arrange(upi_number, desc(inv)) %>% 
+  # Keep first UPI if duplicates
+  distinct(upi_number, .keep_all = TRUE) %>%
+  # Join with Demographics/SIMD data
+  left_join(cervical_demographics,
+            by = "upi_number") %>%
+  # remove any data without hb2019 health board information
+  filter(!is.na(hb2019)) %>% 
+  rename("NHS Board of Residence" = hb2019,
+         "Deprivation Category" = simd2020v2_sc_quintile)
+
+cervical_pct(kpi4_3a_scrrs, (colp_ref_fy == 1), 
+             inv, colp_ref_fy,
+             `NHS Board of Residence`) %>% 
+  rename("Colposcopies" = Denominator,
+         "Invasive Cancers" = Numerator,
+         "Invasive Cancers (%)" = Percentage)
+
+kpi4_3a <- cervical_pct(kpi4_3a_nccias, (colp_fy == 1), 
+             inv, colp_fy,
+             `NHS Board of Residence`) %>% 
+  rename("Colposcopies" = Denominator,
+         "Invasive Cancers" = Numerator,
+         "Invasive Cancers (%)" = Percentage)
+
+kpi4_3a_table <- kpi4_3a %>% select(`NHS Board of Residence`, `Invasive Cancers (%)`)
+
+kpi4_3a_graph <- hb_graph_low_thrs(kpi4_3a, "Invasive Cancers (%)", 10)
+
+
+## KPI 4.3b - Positive predictive value of screening result for detection of CIN2+ (as the most serious diagnosis) at colposcopy
+#!! Require the Cervix Histology Result 1 variable from NCCIAS?
+# Numerator: Number of individuals identified with CIN2+ as the most serious diagnosis (i.e. no invasive cervical cancer) at or following colposcopy
+# Denominator: Total number of individuals receiving colposcopy in the reporting period
+# If using outcome_cervical instead:
+kpi4_3b_colposc <- nccias_extract %>%
+  mutate(colp_fy = case_when(between(dmy(colposcopy_date), dmy(fy_start_date), dmy(fy_end_date)) == TRUE ~ 1,
+                             .default = 0)) %>%
+  filter(colp_fy == 1) %>% 
+  group_by(upi_number) %>% 
+  mutate(most_severe_diag_fy = case_when(any(outcome_cervical == "Invasion") 
+                                         ~ "Invasion",
+                                         any(outcome_cervical == "CIN/high grade") 
+                                         ~ "CIN/high grade")) %>% 
+  ungroup() %>% 
+  mutate(cin_high_fy = case_when(outcome_cervical == "CIN/high grade" 
+                                 & most_severe_diag_fy != "Invasion" ~ 1,
+                                 .default = 0)) %>% 
+  arrange(upi_number, desc(cin_high_fy)) %>% 
+  distinct(upi_number, .keep_all = TRUE) %>% 
+  left_join(cervical_demographics,
+            by = "upi_number")
+
+kpi4_3b_colposc_simd <- left_join(kpi4_3b_colposc, simd20_data,
+                                  by = "pc8") %>% 
+  mutate(hb2019 = case_when(hb2019 == "S08000015" ~ "Ayrshire and Arran",
+                            hb2019 == "S08000016" ~ "Borders",
+                            hb2019 == "S08000017" ~ "Dumfries and Galloway",
+                            hb2019 == "S08000029" ~ "Fife",
+                            hb2019 == "S08000019" ~ "Forth Valley",
+                            hb2019 == "S08000020" ~ "Grampian",
+                            hb2019 == "S08000031" ~ "Greater Glasgow and Clyde",
+                            hb2019 == "S08000022" ~ "Highland",
+                            hb2019 == "S08000032" ~ "Lanarkshire",
+                            hb2019 == "S08000024" ~ "Lothian",
+                            hb2019 == "S08000025" ~ "Orkney",
+                            hb2019 == "S08000026" ~ "Shetland",
+                            hb2019 == "S08000030" ~ "Tayside",
+                            hb2019 == "S08000028" ~ "Western Isles"),
+         simd2020v2_sc_quintile = factor(simd2020v2_sc_quintile,
+                                         levels = c("1", "2", "3", "4", "5")))%>%
+  # remove any data without hb2019 health board information
+  filter(!is.na(hb2019)) %>% 
+  rename("NHS Board of Residence" = hb2019,
+         "Deprivation Category" = simd2020v2_sc_quintile)
+
+
+kpi4_3b <- cervical_pct(kpi4_3b_colposc_simd, (colp_fy == 1), 
+                        cin_high_fy, colp_fy,
+                        `NHS Board of Residence`) %>% 
+  rename("Colposcopies" = Denominator,
+         "Invasive Cancers" = Numerator,
+         "Invasive Cancers (%)" = Percentage)
+
+
+
+#### KPI 4.4 ####
+## KPI 4.4a - Proportion of cervical cancers that are screen detected 
+#!! Needs linkage to Cancer Registry
+
+# Numerator: Total number of individuals diagnosed with an invasive 
+# cervical cancer identified as having that cancer diagnosed via the screening pathway
+# Denominator: Total number of individuals diagnosed with an invasive cervical cancer during the reporting time period
+
+nccias_extract %>%
+  mutate(colp_fy = case_when(between(dmy(colposcopy_date), dmy(fy_start_date), dmy(fy_end_date)) == TRUE ~ 1,
+                             .default = 0)) %>% 
+  filter(colp_fy == 1) %>% 
+  filter(outcome_cervical == "Invasion") %>% 
+  distinct(upi_number, .keep_all = TRUE) %>% 
+  left_join(cervical_demographics,
+            by = "upi_number")
+
+
+# KPI 4.4b - Proportion of CIN2+ that are screen detected
+#!! Needs linkage to Cancer Registry
+
+# Numerator: Total number of individuals diagnosed with CIN2+ identified as 
+# having the lesion diagnosed via the screening pathway
+# Denominator: Total number of individuals diagnosed with CIN2+ during the reporting time period
+
+
+
+
+##### KPI 4.5 - Proportion of cervical cancers that are interval cancers ####
+#!! Needs linkage to Cancer Registry
+
+# Numerator: Total number of interval cancers: individuals with an invasive
+#  cervical cancer presenting following a negative screening result, 
+#  and before their next screening appointment is due
+# Denominator: Numerator plus total number of cancers detected by the screening programme
+
+
+
+
+#### KPI 4.6 - Completion of the annual National Invasive Cancer Audit (NICA) ####
+# Need updated IG papers - JQ working on this
+
+# Numerator: Number of NHS boards that complete the annual NICA data to PHS by the end of June each year
+# Denominator: Total number of territorial boards (14)
+
+
+
+#### KPI 5 ####
+
+## KPI 5.1 - Percentage of individuals on an Urgent, Suspicion of Cancer (USOC) referral pathway
+## that were seen by colposcopy within 2 weeks of the referral date on SCCRS
+# Numerator: Number of individuals on an Urgent, Suspicion of Cancer (USOC) referral
+#  pathway that were seen by colposcopy within 2 weeks of the referral date on SCCRS during the annual reporting period
+# Denominator: Total number of individuals referred to colposcopy services on a USOC referral pathway during the annual reporting period
+
+## NCCIAS does not contain type of referral, therefore these are taken from SCRSS result extract
+# Grab UPIs of indivudal with Referral Type = Urgent, from all results authorised dates within the financial year 
+urgent_ref_chi <- cervical_results %>% 
+  mutate(authorised_fy = case_when(between(dmy_hms(authorised_date), dmy(fy_start_date), dmy(fy_end_date)) == TRUE ~ 1,
+                             .default = 0)) %>%
+  filter(authorised_fy == 1,
+         referral_generated == "Y", 
+         type_of_referall == "Urgent") %>% 
+  distinct(upi_number) %>% 
+  .$upi_number
+
+## The UPIs with a Uregent referral within the FY are matched with NCCIAS
+# Remove any individual without an urgent referral within the FY
+# Calculate number of weeks between referral date and colposcopy date
+# Add flag to individuals seen for colposcopy within 2 weeks after an urgent referral
+kpi5_1_colposc <- nccias_extract %>% 
+  filter(upi_number %in% urgent_ref_chi) %>% 
+  filter(dmy(referral_date) >= dmy(fy_start_date),
+         dmy(referral_date) <= dmy(fy_end_date)) %>% 
+  arrange(dmy(referral_date), dmy(colposcopy_date)) %>% 
+  distinct(upi_number, .keep_all = TRUE) %>% 
+  mutate(seen_weeks = interval(dmy(referral_date), dmy(colposcopy_date))/weeks(1),
+         .after = colposcopy_date) %>% 
+  mutate(usoc_pathway = 1,
+         seen_2weeks = case_when(seen_weeks <=2 ~ 1,
+                                 .default = 0),
+         .after = seen_weeks) %>% 
+  left_join(cervical_demographics,
+            by = "upi_number") %>%
+  # remove any data without hb2019 health board information
+  filter(!is.na(hb2019)) %>% 
+  rename("NHS Board of Residence" = hb2019,
+         "Deprivation Category" = simd2020v2_sc_quintile)
+
+## 2,800 unique UPIs authorised within FY from SCCRSS, 
+## 2,418 unique UPIs referrals within FY in NCCIAS
+# Discrepancy/missing individuals might be in the difference of type of date used for financial year filtering
+
+
+kpi5_1 <- cervical_pct(kpi5_1_colposc, (usoc_pathway == 1),
+                       seen_2weeks, usoc_pathway,
+                       `NHS Board of Residence`) %>% 
+  rename("Urgent Referrals" = Denominator,
+         "Colposcopy within 2 weeks" = Numerator,
+         "Colposcopy within 2 weeks (%)" = Percentage)
+
+
+## KPI 5.2 - Percentage of individuals on a high-grade referral pathway that were
+## seen by colposcopy within 4 weeks of the referral date on SCCRS
+# We only have routine and non-routine referral pathway
+# 
+# Numerator: Number of individuals on a high-grade referral pathway that were seen
+#  by colposcopy within 4 weeks of the referral date on SCCRS during the annual reporting period
+# Denominator: Total number of individuals referred to colposcopy services on a high-grade referral pathway during the annual reporting period
+
+
+
+## KPI 5.3 - Percentage of individuals on a low-grade referral pathway that were
+## seen by colposcopy within 8 weeks of the referral date on SCCRS
+# We only have routine and non-routine referral pathway
+# 
+# Numerator: Number of individuals on a low-grade referral pathway that were seen
+#  by colposcopy within 8 weeks of the referral date on SCCRS during the annual reporting period
+# Denominator: Total number of individuals referred to colposcopy services on low-grade referral pathway during the annual reporting period
+
+## NCCIAS does not contain type of referral, therefore these are taken from SCRSS result extract
+# Grab UPIs of indivudal with Referral Type = Routine, from all results authorised dates within the financial year 
+routine_ref_chi <- cervical_results %>% 
+  mutate(authorised_fy = case_when(between(dmy_hms(authorised_date), dmy(fy_start_date), dmy(fy_end_date)) == TRUE ~ 1,
+                                   .default = 0)) %>%
+  filter(authorised_fy == 1,
+         referral_generated == "Y", 
+         type_of_referall == "Routine") %>% 
+  distinct(upi_number) %>% 
+  .$upi_number
+
+
+## The UPIs with a Uregent referral within the FY are matched with NCCIAS
+# Remove any individual without a routine referral within the fincancial year
+# Calculate number of weeks between referral date and colposcopy date
+# Add flag to individuals seen for colposcopy within 8 weeks after an urgent referral
+kpi5_3_colposc <- nccias_extract %>% 
+  filter(upi_number %in% routine_ref_chi) %>% 
+  filter(dmy(referral_date) >= dmy(fy_start_date),
+         dmy(referral_date) <= dmy(fy_end_date)) %>% 
+  arrange(dmy(referral_date), dmy(colposcopy_date)) %>% 
+  distinct(upi_number, .keep_all = TRUE) %>% 
+  mutate(seen_weeks = interval(dmy(referral_date), dmy(colposcopy_date))/weeks(1),
+         .after = colposcopy_date) %>% 
+  mutate(usoc_pathway = 1,
+         seen_8weeks = case_when(seen_weeks <=8 ~ 1,
+                                 .default = 0),
+         .after = seen_weeks) %>% 
+  left_join(cervical_demographics,
+            by = "upi_number") %>%
+  # remove any data without hb2019 health board information
+  filter(!is.na(hb2019)) %>% 
+  rename("NHS Board of Residence" = hb2019,
+         "Deprivation Category" = simd2020v2_sc_quintile)
+
+## 10,713 unique UPIs authorised within FY from SCCRSS, 
+## 9,100 unique UPIs referrals within FY in NCCIAS
+# Discrepancy/missing individuals might be in the difference of type of date used for financial year filtering
+
+
+kpi5_3 <- cervical_pct(kpi5_3_colposc, (usoc_pathway == 1), 
+                       seen_8weeks, usoc_pathway,
+                       `NHS Board of Residence`) %>% 
+  rename("Urgent Referrals" = Denominator,
+         "Colposcopy within 8 weeks" = Numerator,
+         "Colposcopy within 8 weeks (%)" = Percentage)
+
+
+## KPI 5.4 - Percentage of individuals referred to colposcopy that attended an appointment
+# Numerator: Total new screening related patients seen
+# Denominator: Number of appointments allocated through screening related referrals
+
+# NCCIAS extract is pulled from all UPIs within SCRRS, this might be an overestimation of what is screening referrals
+kpi5_4_colposc <- nccias_extract %>% 
+  mutate(referral_fy = case_when(between(dmy(referral_date), dmy(fy_start_date), dmy(fy_end_date)) ~ 1,
+                                 .default = 0),
+         episode_fy =  case_when(between(dmy(episode_date), dmy(fy_start_date), dmy(fy_end_date)) ~ 1,
+                                 .default = 0),
+         colp_done = ifelse(colposcopy_done == "Y", 1, 0)) %>% 
+  left_join(cervical_demographics,
+            by = "upi_number") %>%
+  # remove any data without hb2019 health board information
+  filter(!is.na(hb2019)) %>% 
+  rename("NHS Board of Residence" = hb2019,
+         "Deprivation Category" = simd2020v2_sc_quintile)
+
+# View of Referral within FY and appointment outside FY
+nccias_extract %>% 
+  mutate(referral_fy = case_when(between(dmy(referral_date), dmy(fy_start_date), dmy(fy_end_date)) ~ 1,
+                                 .default = 0),
+         episode_fy =  case_when(between(dmy(episode_date), dmy(fy_start_date), dmy(fy_end_date)) ~ 1,
+                                 .default = 0),
+         colp_done = ifelse(colposcopy_done == "Y", 1, 0)) %>%
+  filter(referral_fy == 1, episode_fy == 0)
+
+
+kpi5_4 <- cervical_pct(kpi5_4_colposc, (episode_fy == 1), 
+                       colp_done, episode_fy,
+                       `NHS Board of Residence`) %>% 
+  rename("Allocated appointments" = Denominator,
+         "Colposcopy" = Numerator,
+         "Colposcopy (%)" = Percentage)
+
+
+## KPI 5.5 - Percentage of individuals who receive treatment within 4 weeks of diagnostic biopsy
+# Numerator: Number of individuals that received treatment within 4 weeks of diagnostic biopsy during the reporting period
+# Denominator: Total number of individuals that had a diagnostic biopsy justifying treatment taken during the reporting period
+
+
+
+
+#### KPI 6
+##KPI 6.1 - Percentage of individuals with biopsy proven abnormal histopathology post treatment
+# Numerator: Number of individuals with proven histological failure post treatment during the reporting period
+# Denominator: Total number of individuals that have received treatment during the reporting period
+
+# Number of individuals that has received treatment during the reporting period, not available in SCRRS where 
+# post histological failure is stored
+
+
+## KPI 6.2 - Treatment outcomes: Percentage of individuals who have undergone treatment with biopsy proven evidence of CIN
+# Numerator: Number of individuals that received planned treatment with biopsy proven CIN from colposcopy visit during the reporting period
+# Denominator: Total number of individuals that were planned for treatment from colposcopy visit during the reporting period
+
+# How is planned for treatment from colposcopy visit defined?
