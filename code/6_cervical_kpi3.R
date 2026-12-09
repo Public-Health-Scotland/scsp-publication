@@ -26,8 +26,8 @@ source("src/func_cervical_kpi_calc_graph.R")
 source("src/func_cervical_wrt_kpi_data.R")
 source("src/func_cervical_wrt_xlsx_workbook.R")
 
-# Clean global environment
-rm(list=ls(pattern = "kpi[1-2]|kpi[4-6]|fig[1-2]|fig[4-6]|atos|simd"))
+## Clean global environment
+rm(list=ls(pattern = "kpi[1-2]|fig[1-2]|simd"))
 
 # 2: Import Extract Dara ----
 kpi3_extract <- arrow::read_parquet(paste0(fy_folder_path,
@@ -88,7 +88,7 @@ cyt_unsat_table <- kpi3_1 %>%
 
 # Table for printing
 kpi3_1_table <- cyt_unsat_table %>% 
-  filter(financial_year %in% fin_year_5) %>% # add back in after 2022/23 and 2023/24 combined publication 
+  filter(financial_year %in% report_yrs) %>% 
   pivot_wider(names_from = financial_year,
               values_from = unsatisfactory_pct) %>% 
   rename("Health Board of Residence" = hbres_screen,
@@ -97,10 +97,12 @@ kpi3_1_table <- cyt_unsat_table %>%
 # Graph for printing
 kpi3_1_graph <- cyt_unsat_table %>%
   filter(financial_year %in% fin_year_5) %>%
-  select("Health Board of Residence" = hbres_screen,
-         "Financial Year" = financial_year, 
-         "Cytology Unsatisfactory (%)" = unsatisfactory_pct) |> 
-  cervical_column_graph(data_col = "Cytology Unsatisfactory (%)",
+  cervical_column_graph(x_axis = hbres_screen,
+                        y_axis = unsatisfactory_pct,
+                        group = financial_year,
+                        x_axis_text = "Health Board of Residence",
+                        y_axis_text = "Cytology Unsatisfactory (%)",
+                        legend_text = "Financial Year",
                         colours = create_palette(pull(cyt_unsat_table ,financial_year)), 
                                       threshold = 4, 
                                       pct = FALSE)
@@ -115,7 +117,7 @@ hpv_fail_table <- kpi3_2 %>%
 
 # Table for printing
 kpi3_2_table <- hpv_fail_table %>% 
-  filter(financial_year %in% fin_year_5) %>% # add back in after 2022/23 and 2023/24 combined publication 
+  filter(financial_year %in% report_yrs) %>% 
   pivot_wider(names_from = financial_year,
               values_from = hpv_fail_pct) %>% 
   rename("Health Board of Residence" = hbres_screen,
@@ -124,10 +126,12 @@ kpi3_2_table <- hpv_fail_table %>%
 # Graph for printing
 kpi3_2_graph <- hpv_fail_table %>%
   filter(financial_year %in% fin_year_5) %>%
-   select("Health Board of Residence" = hbres_screen,
-          "Financial Year" = financial_year, 
-          "HPV Fail (%)" = hpv_fail_pct) |> 
-  cervical_column_graph(data_col = "HPV Fail (%)",
+  cervical_column_graph(x_axis = hbres_screen,
+                        y_axis = hpv_fail_pct,
+                        group = financial_year,
+                        x_axis_text = "Health Board of Residence",
+                        y_axis_text = "HPV Fail (%)",
+                        legend_text = "Financial Year",
                         colours = create_palette(pull(hpv_fail_table, financial_year)), 
                                       threshold = 1, 
                                       pct = FALSE)
@@ -142,7 +146,7 @@ repeat_test_table <- kpi3_3 %>%
 
 # Table for printing
 kpi3_3_table <- repeat_test_table %>% 
-  filter(financial_year %in% fin_year_5) %>% # add back in after 2022/23 and 2023/24 combined publication 
+  filter(financial_year %in% report_yrs) %>% 
   pivot_wider(names_from = financial_year,
               values_from = repeat_screen_pct) %>% 
   rename("Health Board of Residence" = hbres_screen,
@@ -151,10 +155,12 @@ kpi3_3_table <- repeat_test_table %>%
 # Graph for printing
 kpi3_3_graph <- repeat_test_table %>%
   filter(financial_year %in% fin_year_5) %>%
-  select("Health Board of Residence" = hbres_screen,
-         "Financial Year" = financial_year, 
-         "Repeat Screen (%)" = repeat_screen_pct) |> 
-  cervical_column_graph(data_col = "Repeat Screen (%)",
+  cervical_column_graph(x_axis = hbres_screen,
+                        y_axis = repeat_screen_pct,
+                        group = financial_year,
+                        x_axis_text = "Health Board of Residence",
+                        y_axis_text = "Repeat Screen (%)",
+                        legend_text = "Financial Year",
                         colours = create_palette(pull(repeat_test_table, financial_year)), 
                                       threshold = 100)
 
