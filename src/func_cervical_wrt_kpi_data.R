@@ -452,14 +452,4 @@ wrt_kpi_2x_graphs <- function(wb, sheet, scr_period, kpi_subt,
 #   
 # }
 
-
-
-
-
-
-
-
-
-
-
-
+#### End of script ----
