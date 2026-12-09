@@ -28,8 +28,7 @@ source("src/func_cervical_wrt_kpi_data.R")
 source("src/func_cervical_wrt_xlsx_workbook.R")
 
 # Clean global environment
-rm(list=ls(pattern = "kpi1|kpi[3-6]|fig1|fig[3-6]|atos|simd"))
-
+rm(list=ls(pattern = "kpi1|kpi[3]|fig1|fig[3]|simd"))
 
 # 2: Import extract data ----
 kpi2_extract <- arrow::read_parquet(paste0(fy_folder_path,
@@ -77,7 +76,7 @@ report_table <- kpi2_1 %>%
 
 # Table for printing
 kpi2_1_table <- report_table %>% 
-  filter(financial_year %in% fin_year_5) %>% # add back in after 2022/23 and 2023/24 combined publication 
+  filter(financial_year %in% report_yrs) %>% 
   pivot_wider(names_from = financial_year,
               values_from = report_2week_pct) %>% 
   rename("Health Board of Residence" = hbres_screen)|>
@@ -86,10 +85,12 @@ kpi2_1_table <- report_table %>%
 # Graph for printing
 kpi2_1_graph <- report_table %>%
   filter(financial_year %in% fin_year_5) %>%
-  select("Health Board of Residence" = hbres_screen,
-         "Financial Year" = financial_year, 
-         "Reported within 2-weeks (%)" = report_2week_pct) |> 
-  cervical_column_graph(data_col = "Reported within 2-weeks (%)",
+  cervical_column_graph(x_axis = hbres_screen,
+                        y_axis = report_2week_pct,
+                        group = financial_year,
+                        x_axis_text = "Health Board of Residence",
+                        y_axis_text = "Reported within 2-weeks (%)",
+                        legend_text = "Financial Year",
                         colours = create_palette(pull(report_table, financial_year)),
                         threshold = 80)
 
@@ -103,7 +104,7 @@ rejected_table <- kpi2_2 %>%
 
 # Table for printing
 kpi2_2_table <- rejected_table %>% 
-  filter(financial_year %in% fin_year_5) %>% # add back in after 2022/23 and 2023/24 combined publication 
+  filter(financial_year %in% report_yrs) %>%
   pivot_wider(names_from = financial_year,
               values_from = rejected_samples_pct) %>% 
   rename("Health Board of Residence" = hbres_screen,
@@ -112,10 +113,12 @@ kpi2_2_table <- rejected_table %>%
 # Graph for printing
 kpi2_2_graph <- rejected_table %>%
   filter(financial_year %in% fin_year_5) %>%
-  select("Health Board of Residence" = hbres_screen,
-         "Financial Year" = financial_year, 
-         "Rejected (%)" = rejected_samples_pct) |> 
-  cervical_column_graph(data_col = "Rejected (%)",
+  cervical_column_graph(x_axis = hbres_screen,
+                        y_axis = rejected_samples_pct,
+                        group = financial_year,
+                        x_axis_text = "Health Board of Residence",
+                        y_axis_text = "Rejected (%)",
+                        legend_text = "Financial Year",
                         colours = create_palette(pull(rejected_table, financial_year)),
                         threshold = 1,
                         pct = FALSE) # pct = FALSE so that the axis isn't showing up to 100%
@@ -131,4 +134,4 @@ wrt_xlsx_kpi2(wb, scr_period_1yr, fmt_styles, kpi_notes$kpi2_notes, kpi2_list,
               kpi2_2_table, kpi2_2_graph,
               save_to_kpi2_xlsx)
 
-#### End of Script ####
+# End of Script ----
