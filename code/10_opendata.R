@@ -19,7 +19,7 @@ pacman::p_load(readr, dplyr,)
 ## Clean global environment
 rm(list=ls())
 
-# Sourcing
+## Sourcing
 source("code/1_housekeeping.R")
 source("src/func_cervical_opendata.R")
 
@@ -106,19 +106,6 @@ od_kpi1_2_simd <- kpi1_2_simd |>
          PercentageUptakeQF = ifelse(is.na(PercentageUptake), "z", NA)) |>
   arrange(desc(FinancialYear), HBR, AgeGroup)
 
-## KPI 1 Disclosure checks ----
-## Check if any Number is <10, which potentially need disclosure measures applied
-od_kpi1_1_simd |> 
-  filter(#SIMD == "all",
-         (NumberEligible > 0 & NumberEligible < 10) |
-           (NumberAgeAppropriateScreen > 0 & NumberAgeAppropriateScreen < 10))
-
-od_kpi1_2_simd |> 
-  filter(#SIMD == "all",
-         (NumberInvite > 0 & NumberInvite < 10) |
-           (NumberScreen > 0 & NumberScreen < 10))
-## Disclosure risk assessment has been completed and risk is deemed low
-## No disclosure measures are required
 
 # KPI 2 Open Data preparation ----
 od_kpi2_1 <- kpi2_1 |> 
@@ -138,6 +125,7 @@ od_kpi2_2 <- kpi2_2 |>
          NumberOfSamplesRejected = rejected_samples,
          PercentageOfSamplesRejected = rejected_samples_pct) |>
   od_hbrqf()
+
 
 # KPI 3 Open Data preparation ----
 od_kpi3_1 <- kpi3_1 |> 
@@ -166,6 +154,7 @@ od_kpi3_3 <- kpi3_3 |>
          NumberOfRepeatScreen = repeat_screen,
          PercentageOfRepeatScreen = repeat_screen_pct) |>
   od_hbrqf()
+
 
 # Save OpenData csv files ----
 write_csv(od_kpi1_1_simd,
@@ -198,5 +187,6 @@ write_csv(od_kpi3_3,
           file = paste0(fy_folder_path, "opendata/",
                         "Cervical_Screening_RepeatScreen_201617_20", year_label, ".csv"),
           na = "")
+
 
 # End of Script ----
