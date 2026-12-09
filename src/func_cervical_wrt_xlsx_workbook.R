@@ -390,3 +390,5 @@ wrt_xlsx_kpi3 <- function(wb, scr_1yr, styles, kpi_notes, kpi_list,
   # Save workbook
   saveWorkbook(wb, wb_file_name, overwrite = TRUE)
 }
+
+#### End of script ----
